@@ -242,7 +242,7 @@ if (!defined('WP_CLI') || !WP_CLI) {
             copyToClipboard(textToCopy, button);
         }
     </script>';
-    echo '</head><body><h1>🧹 Clean Sweep v' . WP_PLUGIN_REINSTALLER_VERSION . '</h1>';
+    echo '</head><body><h1>Clean Sweep v' . WP_PLUGIN_REINSTALLER_VERSION . '</h1>';
 }
 
 /**
@@ -828,7 +828,27 @@ function run_plugin_reinstaller() {
         display_results_summary($results, count($results['successful']), count($results['failed']), 0);
 
     } else {
-        // Show analysis and start button
+        // Show immediate analysis feedback for better UX
+        if (!defined('WP_CLI') || !WP_CLI) {
+            echo '<h2>🔍 Analyzing Your Plugins</h2>';
+            echo '<div style="background:#e7f3ff;border:1px solid #b8daff;padding:20px;border-radius:4px;margin:20px 0;">';
+            echo '<p><strong>Scanning your WordPress installation...</strong></p>';
+            echo '<p>We\'re analyzing all installed plugins to identify which ones are from WordPress.org and can be safely re-installed.</p>';
+            echo '<p>This may take a moment depending on the number of plugins installed.</p>';
+            echo '</div>';
+
+            // Show initial progress bar
+            echo '<div class="progress-container">';
+            echo '<h3><span id="status-indicator" class="status-indicator status-processing">Initializing</span> Plugin Analysis Progress</h3>';
+            echo '<div class="progress-bar"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>';
+            echo '<div id="progress-text" class="progress-text">Preparing analysis...</div>';
+            echo '</div>';
+
+            ob_flush();
+            flush();
+        }
+
+        // Run analysis and display results
         $analysis_results = analyze_plugins();
         display_analysis_summary($analysis_results);
     }
