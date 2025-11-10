@@ -49,7 +49,7 @@ if (!defined('WP_CLI') || !WP_CLI) {
         .progress-container{margin:20px 0;}
         .progress-bar{background:#e9ecef;border-radius:4px;height:20px;overflow:hidden;}
         .progress-fill{background:linear-gradient(90deg,#28a745,#20c997);height:100%;transition:width 0.3s ease;}
-        .progress-text{text-align:center;color:#fff;font-size:12px;line-height:20px;font-weight:bold;}
+        .progress-text{text-align:center;color:#000;font-size:12px;line-height:20px;font-weight:bold;}
         .status-indicator{display:inline-block;margin-right:10px;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:bold;}
         .status-processing{background:#007bff;color:white;}
         .status-completed{background:#28a745;color:white;}
@@ -68,16 +68,23 @@ if (!defined('WP_CLI') || !WP_CLI) {
         let autoScrollEnabled = true;
 
         function updateProgress(current, total, status) {
-            const percentage = Math.round((current / total) * 100);
             const progressBar = document.getElementById("progress-fill");
             const progressText = document.getElementById("progress-text");
             const statusIndicator = document.getElementById("status-indicator");
 
-            if (progressBar) progressBar.style.width = percentage + "%";
-            if (progressText) progressText.textContent = current + "/" + total + " (" + percentage + "%)";
             if (statusIndicator) {
                 statusIndicator.textContent = status;
-                statusIndicator.className = "status-indicator " + (current >= total ? "status-completed" : "status-processing");
+                const isComplete = (total > 0 && current >= total) || status.toLowerCase().includes("complete");
+                statusIndicator.className = "status-indicator " + (isComplete ? "status-completed" : "status-processing");
+            }
+
+            if (total > 0) {
+                const percentage = Math.round((current / total) * 100);
+                if (progressBar) progressBar.style.width = percentage + "%";
+                if (progressText) progressText.textContent = current + "/" + total + " (" + percentage + "%)";
+            } else {
+                if (progressBar) progressBar.style.width = "0%";
+                if (progressText) progressText.textContent = status;
             }
 
             // Auto-scroll to follow progress
@@ -93,10 +100,10 @@ if (!defined('WP_CLI') || !WP_CLI) {
             });
         }
 
-        function scrollToVerification() {
-            const verificationSection = document.querySelector("h2");
-            if (verificationSection && verificationSection.textContent.includes("Final Installation Verification")) {
-                verificationSection.scrollIntoView({
+        function scrollToResults() {
+            const resultsSection = document.querySelector("h2");
+            if (resultsSection && resultsSection.textContent.includes("Final Reinstallation Results")) {
+                resultsSection.scrollIntoView({
                     behavior: "smooth",
                     block: "start"
                 });
@@ -110,16 +117,16 @@ if (!defined('WP_CLI') || !WP_CLI) {
                 setTimeout(scrollToBottom, 100);
             }
 
-            // Check if verification section has loaded
+            // Check if results section has loaded
             mutations.forEach(function(mutation) {
                 mutation.addedNodes.forEach(function(node) {
                     if (node.nodeType === Node.ELEMENT_NODE) {
                         if (node.querySelector && node.querySelector("h2") &&
-                            node.querySelector("h2").textContent.includes("Final Installation Verification")) {
-                            setTimeout(scrollToVerification, 500);
+                            node.querySelector("h2").textContent.includes("Final Reinstallation Results")) {
+                            setTimeout(scrollToResults, 500);
                         } else if (node.tagName === "H2" &&
-                                 node.textContent.includes("Final Installation Verification")) {
-                            setTimeout(scrollToVerification, 500);
+                                 node.textContent.includes("Final Reinstallation Results")) {
+                            setTimeout(scrollToResults, 500);
                         }
                     }
                 });
@@ -242,7 +249,29 @@ if (!defined('WP_CLI') || !WP_CLI) {
             copyToClipboard(textToCopy, button);
         }
     </script>';
-    echo '</head><body><h1>Clean Sweep v' . WP_PLUGIN_REINSTALLER_VERSION . '</h1>';
+    echo '</head><body><h1>🧹 Clean Sweep v' . WP_PLUGIN_REINSTALLER_VERSION . '</h1>';
+
+    // Early output conditional on mode
+    if (!defined('WP_CLI') || !WP_CLI) {
+        if (!isset($_POST['action']) || $_POST['action'] !== 'reinstall_plugins') {
+            // Analysis mode: show analysis progress
+            echo '<div class="progress-container">';
+            echo '<h3><span id="status-indicator" class="status-indicator status-processing">Loading</span> Plugin Analysis Progress</h3>';
+            echo '<div class="progress-bar"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>';
+            echo '<div id="progress-text" class="progress-text">Loading WordPress Environment...</div>';
+            echo '</div>';
+            ob_flush();
+            flush();
+        } else {
+            // Reinstall mode: simple init message
+            echo '<div style="background:#e7f3ff;border:1px solid #b8daff;padding:20px;border-radius:4px;margin:20px 0;">';
+            echo '<h3>🚀 Initializing Reinstallation</h3>';
+            echo '<p>Preparing WordPress environment and starting the process...</p>';
+            echo '</div>';
+            ob_flush();
+            flush();
+        }
+    }
 }
 
 /**
@@ -486,118 +515,180 @@ function verify_installations($expected_plugins) {
 }
 
 /**
- * Display verification results
+ * Display merged final results combining reinstall and verification
  */
-function display_verification_results($results) {
-    if (!defined('WP_CLI') || !WP_CLI) {
-        $verified_count = count($results['verified']);
-        $missing_count = count($results['missing']);
-        $corrupted_count = count($results['corrupted']);
+function display_final_results($reinstall_results, $verification_results) {
+    $success_count = count($reinstall_results['successful']);
+    $fail_count = count($reinstall_results['failed']);
+    $verified_count = count($verification_results['verified']);
+    $missing_count = count($verification_results['missing']);
+    $corrupted_count = count($verification_results['corrupted']);
 
-        echo '<h2>🔍 Final Installation Verification</h2>';
+    if (!defined('WP_CLI') || !WP_CLI) {
+        echo '<h2>📊 Final Reinstallation Results</h2>';
         echo '<p style="background:#e7f3ff;border:1px solid #b8daff;padding:15px;border-radius:4px;margin:20px 0;">';
-        echo 'This verification confirms that all re-installed plugins are properly installed and accessible by WordPress.';
+        echo 'Reinstallation complete. Below is a combined summary of the process and verification of installed plugins.';
         echo '</p>';
 
-        // Verification stats
+        // Combined stats
         echo '<div>';
+        echo '<div class="stats-box" style="background:#d4edda;border-color:#c3e6cb;"><div class="stats-number" style="color:#155724;">' . $success_count . '</div><div class="stats-label">Reinstalled Successfully</div></div>';
         echo '<div class="stats-box" style="background:#d1ecf1;border-color:#bee5eb;"><div class="stats-number" style="color:#0c5460;">' . $verified_count . '</div><div class="stats-label">Verified</div></div>';
-        echo '<div class="stats-box" style="background:#f8d7da;border-color:#f5c6cb;"><div class="stats-number" style="color:#721c24;">' . $missing_count . '</div><div class="stats-label">Missing</div></div>';
+        echo '<div class="stats-box" style="background:#f8d7da;border-color:#f5c6cb;"><div class="stats-number" style="color:#721c24;">' . ($fail_count + $missing_count) . '</div><div class="stats-label">Issues (Failed/Missing)</div></div>';
         echo '<div class="stats-box" style="background:#fff3cd;border-color:#ffeaa7;"><div class="stats-number" style="color:#856404;">' . $corrupted_count . '</div><div class="stats-label">Corrupted</div></div>';
         echo '</div>';
 
-        // Verification table
+        // Combined table
         echo '<table class="summary-table">';
         echo '<thead>';
         echo '<tr>';
         echo '<th>Plugin Name</th>';
+        echo '<th>Reinstall Status</th>';
         echo '<th>Verification Status</th>';
         echo '<th>Details</th>';
         echo '</tr>';
         echo '</thead>';
         echo '<tbody>';
 
-        // Verified plugins
-        foreach ($results['verified'] as $plugin) {
-            echo '<tr class="plugin-success">';
+        // Process verified plugins (assume success if verified)
+        foreach ($verification_results['verified'] as $plugin) {
+            $reinstall_status = '✅ Success';
+            $reinstall_class = 'plugin-success';
+            // Check if in failed (unlikely but for completeness)
+            $failed = false;
+            foreach ($reinstall_results['failed'] as $f) {
+                if ($f['slug'] === $plugin['slug']) {
+                    $failed = true;
+                    break;
+                }
+            }
+            if ($failed) {
+                $reinstall_status = '❌ Failed';
+                $reinstall_class = 'plugin-error';
+            }
+            echo '<tr class="' . $reinstall_class . '">';
             echo '<td>' . htmlspecialchars($plugin['name']) . '</td>';
+            echo '<td><span style="color:#28a745;font-weight:bold;">' . $reinstall_status . '</span></td>';
             echo '<td><span style="color:#28a745;font-weight:bold;">✅ Verified</span></td>';
-            echo '<td>Plugin installed and accessible</td>';
+            echo '<td>Installed and accessible</td>';
             echo '</tr>';
         }
 
-        // Missing plugins
-        foreach ($results['missing'] as $plugin) {
-            echo '<tr class="plugin-error">';
+        // Process missing
+        foreach ($verification_results['missing'] as $plugin) {
+            $reinstall_status = '✅ Success';
+            $reinstall_class = 'plugin-success';
+            $failed = false;
+            foreach ($reinstall_results['failed'] as $f) {
+                if ($f['slug'] === $plugin['slug']) {
+                    $failed = true;
+                    $reinstall_status = '❌ Failed';
+                    $reinstall_class = 'plugin-error';
+                    break;
+                }
+            }
+            echo '<tr class="plugin-error ' . $reinstall_class . '">';
             echo '<td>' . htmlspecialchars($plugin['name']) . '</td>';
+            echo '<td><span style="' . ($failed ? 'color:#dc3545;' : 'color:#28a745;') . 'font-weight:bold;">' . $reinstall_status . '</span></td>';
             echo '<td><span style="color:#dc3545;font-weight:bold;">❌ Missing</span></td>';
-            echo '<td>Plugin not found - check logs for errors</td>';
+            echo '<td>Not found - check logs</td>';
             echo '</tr>';
         }
 
-        // Corrupted plugins
-        foreach ($results['corrupted'] as $plugin) {
-            echo '<tr class="plugin-warning">';
+        // Process corrupted
+        foreach ($verification_results['corrupted'] as $plugin) {
+            $reinstall_status = '✅ Success';
+            $reinstall_class = 'plugin-success';
+            $failed = false;
+            foreach ($reinstall_results['failed'] as $f) {
+                if ($f['slug'] === $plugin['slug']) {
+                    $failed = true;
+                    $reinstall_status = '❌ Failed';
+                    $reinstall_class = 'plugin-error';
+                    break;
+                }
+            }
+            echo '<tr class="plugin-warning ' . $reinstall_class . '">';
             echo '<td>' . htmlspecialchars($plugin['name']) . '</td>';
+            echo '<td><span style="' . ($failed ? 'color:#dc3545;' : 'color:#28a745;') . 'font-weight:bold;">' . $reinstall_status . '</span></td>';
             echo '<td><span style="color:#ffc107;font-weight:bold;">⚠️ Corrupted</span></td>';
-            echo '<td>Installation incomplete - manual intervention required</td>';
+            echo '<td>Incomplete - manual fix needed</td>';
             echo '</tr>';
+        }
+
+        // Add any failed that weren't in verification (rare)
+        foreach ($reinstall_results['failed'] as $plugin) {
+            $found = false;
+            foreach (array_merge($verification_results['verified'], $verification_results['missing'], $verification_results['corrupted']) as $v) {
+                if ($v['slug'] === $plugin['slug']) {
+                    $found = true;
+                    break;
+                }
+            }
+            if (!$found) {
+                echo '<tr class="plugin-error">';
+                echo '<td>' . htmlspecialchars($plugin['name']) . '</td>';
+                echo '<td><span style="color:#dc3545;font-weight:bold;">❌ Failed</span></td>';
+                echo '<td><span style="color:#dc3545;font-weight:bold;">❌ Not Verified</span></td>';
+                echo '<td>Reinstall failed - check logs</td>';
+                echo '</tr>';
+            }
         }
 
         echo '</tbody>';
         echo '</table>';
 
-        // Summary message
-        if ($missing_count === 0 && $corrupted_count === 0) {
+        // Combined summary message
+        $all_good = ($fail_count === 0 && $missing_count === 0 && $corrupted_count === 0);
+        if ($all_good) {
             echo '<div style="background:#d4edda;border:1px solid #c3e6cb;padding:15px;border-radius:4px;margin:20px 0;color:#155724;">';
-            echo '<h3>🎉 All Plugins Successfully Verified!</h3>';
-            echo '<p>All ' . $verified_count . ' plugins have been successfully re-installed and verified. You can now safely re-activate them through the WordPress admin panel.</p>';
+            echo '<h3>🎉 Reinstallation and Verification Complete!</h3>';
+            echo '<p>All ' . $success_count . ' plugins were successfully re-installed and verified. You can now re-activate them in the WordPress admin.</p>';
             echo '</div>';
-        } elseif ($missing_count > 0 || $corrupted_count > 0) {
+        } else {
             echo '<div style="background:#f8d7da;border:1px solid #f5c6cb;padding:15px;border-radius:4px;margin:20px 0;color:#721c24;">';
-            echo '<h3>⚠️ Verification Issues Detected</h3>';
-            echo '<p>Some plugins were not properly installed. Check the logs for details and consider re-running the process or manually installing the affected plugins.</p>';
+            echo '<h3>⚠️ Issues Detected</h3>';
+            echo '<p>' . ($fail_count + $missing_count + $corrupted_count) . ' plugins had issues during reinstall or verification. Review the table and logs above.</p>';
             echo '</div>';
         }
 
     } else {
-        // CLI output
-        $verified_count = count($results['verified']);
-        $missing_count = count($results['missing']);
-        $corrupted_count = count($results['corrupted']);
-
-        echo "\n🔍 FINAL INSTALLATION VERIFICATION\n";
+        // CLI merged output
+        echo "\n📊 FINAL REINSTALLATION RESULTS\n";
         echo str_repeat("=", 50) . "\n";
+        echo "✅ Reinstalled Successfully: $success_count\n";
         echo "✅ Verified: $verified_count\n";
-        echo "❌ Missing: $missing_count\n";
+        echo "❌ Failed/Missing: " . ($fail_count + $missing_count) . "\n";
         echo "⚠️  Corrupted: $corrupted_count\n";
         echo str_repeat("=", 50) . "\n";
 
-        if (!empty($results['verified'])) {
-            echo "\n✅ VERIFIED PLUGINS:\n";
-            foreach ($results['verified'] as $plugin) {
-                echo "  • {$plugin['name']} - {$plugin['status']}\n";
+        if (!empty($reinstall_results['successful'])) {
+            echo "\n✅ SUCCESSFULLY RE-INSTALLED & VERIFIED:\n";
+            foreach ($verification_results['verified'] as $plugin) {
+                echo "  • {$plugin['name']} - Verified\n";
             }
         }
 
-        if (!empty($results['missing'])) {
-            echo "\n❌ MISSING PLUGINS:\n";
-            foreach ($results['missing'] as $plugin) {
-                echo "  • {$plugin['name']} - {$plugin['status']}\n";
+        if (!empty($reinstall_results['failed']) || !empty($verification_results['missing']) || !empty($verification_results['corrupted'])) {
+            echo "\n⚠️  PLUGINS WITH ISSUES:\n";
+            // Failed
+            foreach ($reinstall_results['failed'] as $plugin) {
+                echo "  • {$plugin['name']} - Reinstall Failed\n";
+            }
+            // Missing
+            foreach ($verification_results['missing'] as $plugin) {
+                echo "  • {$plugin['name']} - Missing after install\n";
+            }
+            // Corrupted
+            foreach ($verification_results['corrupted'] as $plugin) {
+                echo "  • {$plugin['name']} - Corrupted installation\n";
             }
         }
 
-        if (!empty($results['corrupted'])) {
-            echo "\n⚠️  CORRUPTED PLUGINS:\n";
-            foreach ($results['corrupted'] as $plugin) {
-                echo "  • {$plugin['name']} - {$plugin['status']}\n";
-            }
-        }
-
-        if ($missing_count === 0 && $corrupted_count === 0) {
-            echo "\n🎉 ALL PLUGINS SUCCESSFULLY VERIFIED!\n";
+        if ($fail_count === 0 && $missing_count === 0 && $corrupted_count === 0) {
+            echo "\n🎉 ALL PLUGINS SUCCESSFULLY RE-INSTALLED AND VERIFIED!\n";
         } else {
-            echo "\n⚠️  VERIFICATION ISSUES DETECTED - CHECK LOGS FOR DETAILS\n";
+            echo "\n⚠️  ISSUES DETECTED - CHECK LOGS FOR DETAILS\n";
         }
     }
 }
@@ -628,17 +719,6 @@ function analyze_plugins() {
     $all_plugins = get_plugins();
     $total_plugins = count($all_plugins);
     log_message("Found $total_plugins installed plugins");
-
-    // Display progress bar for browser
-    if (!defined('WP_CLI') || !WP_CLI) {
-        echo '<div class="progress-container">';
-        echo '<h3><span id="status-indicator" class="status-indicator status-processing">Analyzing</span> Plugin Analysis Progress</h3>';
-        echo '<div class="progress-bar"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>';
-        echo '<div id="progress-text" class="progress-text">0/' . $total_plugins . ' (0%)</div>';
-        echo '</div>';
-        ob_flush();
-        flush();
-    }
 
     // Filter to WordPress.org plugins only
     $current_count = 0;
@@ -700,6 +780,13 @@ function analyze_plugins() {
 
     $repo_count = count($results['repo_plugins']);
     log_message("Found $repo_count WordPress.org plugins available for re-installation");
+
+    // Update final progress
+    if (!defined('WP_CLI') || !WP_CLI) {
+        echo '<script>updateProgress(' . $total_plugins . ', ' . $total_plugins . ', "Analysis Complete");</script>';
+        ob_flush();
+        flush();
+    }
 
     log_message("=== WordPress Plugin Analysis Completed ===");
 
@@ -781,7 +868,7 @@ function execute_reinstallation($repo_plugins) {
 
     // Perform final verification
     $verification_results = verify_installations($repo_plugins);
-    display_verification_results($verification_results);
+    display_final_results($results, $verification_results);
 
     // Note: Plugins will need to be re-activated manually or via additional script
     log_message("Note: Re-installed plugins have been deactivated. You may need to re-activate them through the WordPress admin.", 'warning');
@@ -810,13 +897,6 @@ function run_plugin_reinstaller() {
             echo '<p>Please wait while we process ' . count($repo_plugins) . ' plugins...</p>';
             echo '</div>';
 
-            // Show initial progress bar
-            echo '<div class="progress-container">';
-            echo '<h3><span id="status-indicator" class="status-indicator status-processing">Starting</span> Re-installation Progress</h3>';
-            echo '<div class="progress-bar"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>';
-            echo '<div id="progress-text" class="progress-text">0/' . count($repo_plugins) . ' (0%)</div>';
-            echo '</div>';
-
             ob_flush();
             flush();
         }
@@ -824,31 +904,8 @@ function run_plugin_reinstaller() {
         // Execute re-installation
         $results = execute_reinstallation($repo_plugins);
 
-        // Display final summary (no skipped plugins during re-installation phase)
-        display_results_summary($results, count($results['successful']), count($results['failed']), 0);
-
     } else {
-        // Show immediate analysis feedback for better UX
-        if (!defined('WP_CLI') || !WP_CLI) {
-            echo '<h2>🔍 Analyzing Your Plugins</h2>';
-            echo '<div style="background:#e7f3ff;border:1px solid #b8daff;padding:20px;border-radius:4px;margin:20px 0;">';
-            echo '<p><strong>Scanning your WordPress installation...</strong></p>';
-            echo '<p>We\'re analyzing all installed plugins to identify which ones are from WordPress.org and can be safely re-installed.</p>';
-            echo '<p>This may take a moment depending on the number of plugins installed.</p>';
-            echo '</div>';
-
-            // Show initial progress bar
-            echo '<div class="progress-container">';
-            echo '<h3><span id="status-indicator" class="status-indicator status-processing">Initializing</span> Plugin Analysis Progress</h3>';
-            echo '<div class="progress-bar"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>';
-            echo '<div id="progress-text" class="progress-text">Preparing analysis...</div>';
-            echo '</div>';
-
-            ob_flush();
-            flush();
-        }
-
-        // Run analysis and display results
+        // Show analysis and start button
         $analysis_results = analyze_plugins();
         display_analysis_summary($analysis_results);
     }
@@ -1079,6 +1136,15 @@ if (!function_exists('get_plugins')) {
 if (!function_exists('download_url')) {
     log_message("Error: Required WordPress functions not available. Admin includes failed.", 'error');
     exit(1);
+}
+
+// After bootstrap, initialize progress with actual plugin count for analysis phase
+if (!defined('WP_CLI') || !WP_CLI) {
+    $all_plugins = get_plugins();
+    $total_plugins = count($all_plugins);
+    echo '<script>updateProgress(0, ' . $total_plugins . ', "Analyzing Plugins");</script>';
+    ob_flush();
+    flush();
 }
 
 // Run the main process
